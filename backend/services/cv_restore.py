@@ -100,7 +100,8 @@ def _estimate_skew_angle(img: np.ndarray, max_abs_angle: float = 15.0) -> float:
         return 0.0
 
     angles: list[float] = []
-    for line in lines[:, 0, :]:
+    # OpenCV 4 returns (N, 1, 4) while OpenCV 5 returns (N, 4)
+    for line in np.asarray(lines).reshape(-1, 4):
         x1, y1, x2, y2 = line
         dx = float(x2 - x1)
         dy = float(y2 - y1)
