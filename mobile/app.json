@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Yaadein 1.0",
+    "slug": "yaadein-family-archive",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#FAF7F2"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Capture family photographs to preserve in Yaadein.",
+        "NSPhotoLibraryUsageDescription": "Select old family photographs from your gallery.",
+        "NSMicrophoneUsageDescription": "Record short voice stories about your family photos."
+      }
+    },
+    "android": {
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    }
+  }
+}

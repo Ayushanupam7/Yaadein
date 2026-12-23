@@ -1,0 +1,52 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: yaadein-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-yaadein}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-yaadein_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-yaadein}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-yaadein} -d ${POSTGRES_DB:-yaadein}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: yaadein-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      PORT: 8080
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-yaadein}:${POSTGRES_PASSWORD:-yaadein_dev}@db:5432/${POSTGRES_DB:-yaadein}
+      AUTH_MODE: ${AUTH_MODE:-demo}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_KEY: ${SUPABASE_KEY:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-yaadein-media}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROUNDING_THRESHOLD: ${GROUNDING_THRESHOLD:-0.45}
+      USE_TORCH_CLASSIFIER: ${USE_TORCH_CLASSIFIER:-false}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads_data:/app/uploads
+
+volumes:
+  pgdata:
+  uploads_data:

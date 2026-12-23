@@ -1,0 +1,18 @@
+[project]
+name = "yaadein-backend"
+version = "1.0.0"
+description = "Yaadein 1.0 — Living Family Archive & Storyteller Backend"
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501", "B008"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["../tests"]
+pythonpath = [".."]

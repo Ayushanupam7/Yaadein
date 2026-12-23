@@ -1,0 +1,162 @@
+{
+  "memories": [
+    {
+      "id": 1,
+      "occasion": "Festival",
+      "approx_year": 1998,
+      "place": "Jaipur",
+      "people_tags": ["Dadi", "Dada", "Papa", "Meera"],
+      "transcript": "Diwali evening in Jaipur with clay diyas glowing along the terrace, warm besan laddoos, sparklers after puja, and old songs echoing across the courtyard."
+    },
+    {
+      "id": 2,
+      "occasion": "Travel",
+      "approx_year": 2001,
+      "place": "Shimla",
+      "people_tags": ["Papa", "Maa", "Aarav", "Ananya"],
+      "transcript": "Winter train trip to Shimla where it snowed right along Mall Road and we bought roasted peanuts in paper cones."
+    },
+    {
+      "id": 3,
+      "occasion": "Childhood",
+      "approx_year": 2004,
+      "place": "Lucknow",
+      "people_tags": ["Aarav", "Rohan", "Nani"],
+      "transcript": "Summer school holidays riding the red bicycle around the neem tree before Nani cut sweet Dasheri mangoes in the veranda."
+    },
+    {
+      "id": 4,
+      "occasion": "Portrait",
+      "approx_year": 1979,
+      "place": "Delhi",
+      "people_tags": ["Dada", "Dadi"],
+      "transcript": "Formal black and white studio portrait of Dada and Dadi in Karol Bagh kept in a wooden frame above the teak cabinet."
+    },
+    {
+      "id": 5,
+      "occasion": "Milestone",
+      "approx_year": 2009,
+      "place": "Pune",
+      "people_tags": ["Ananya", "Maa", "Papa", "Aarav"],
+      "transcript": "Ananya's university graduation convocation ceremony in Pune followed by filter coffee and celebration cake on the auditorium lawn."
+    },
+    {
+      "id": 6,
+      "occasion": "Travel",
+      "approx_year": 2012,
+      "place": "Goa",
+      "people_tags": ["Aarav", "Ananya", "Kabir", "Priya"],
+      "transcript": "Post-monsoon road trip to Goa watching sunset reflections over Palolem beach and eating grilled seafood by candlelight."
+    },
+    {
+      "id": 7,
+      "occasion": "Festival",
+      "approx_year": 2006,
+      "place": "Kolkata",
+      "people_tags": ["Masi", "Maa", "Meera"],
+      "transcript": "Durga Puja pandal hopping in Kolkata listening to dhak drums and wearing silk sarees beneath glowing evening lights."
+    },
+    {
+      "id": 8,
+      "occasion": "Everyday",
+      "approx_year": 2015,
+      "place": "Delhi",
+      "people_tags": ["Maa", "Papa", "Aarav"],
+      "transcript": "Quiet rainy Sunday afternoon in the balcony drinking ginger chai and eating hot onion pakoras while watching monsoon clouds."
+    },
+    {
+      "id": 9,
+      "occasion": "Milestone",
+      "approx_year": 1995,
+      "place": "Amritsar",
+      "people_tags": ["Dadi", "Dada", "Papa", "Maa"],
+      "transcript": "Silver jubilee wedding anniversary dinner celebration with marigold garlands, bouquet, and family toast in Amritsar."
+    },
+    {
+      "id": 10,
+      "occasion": "Childhood",
+      "approx_year": 2002,
+      "place": "Jaipur",
+      "people_tags": ["Rohan", "Aarav", "Chacha"],
+      "transcript": "Kids flying colorful paper kites from the rooftop terrace all afternoon during winter school break in Jaipur."
+    },
+    {
+      "id": 11,
+      "occasion": "Portrait",
+      "approx_year": 1986,
+      "place": "Mumbai",
+      "people_tags": ["Papa", "Maa"],
+      "transcript": "Solo vintage couple portrait taken in a Colaba photo studio with a soft grey backdrop and warm composed smiles."
+    },
+    {
+      "id": 12,
+      "occasion": "Everyday",
+      "approx_year": 2018,
+      "place": "Pune",
+      "people_tags": ["Papa", "Maa"],
+      "transcript": "Morning gardening routine watering potted jasmine plants on the terrace before reading the newspaper with tea."
+    }
+  ],
+  "queries": [
+    {
+      "query": "Show me Diwali terrace festival memories in Jaipur",
+      "expected_ids": [1],
+      "should_ground": true
+    },
+    {
+      "query": "What stories mention our winter train trip to Shimla?",
+      "expected_ids": [2],
+      "should_ground": true
+    },
+    {
+      "query": "When did Aarav learn to ride the red bicycle?",
+      "expected_ids": [3],
+      "should_ground": true
+    },
+    {
+      "query": "Where is Dada and Dadi's formal studio portrait from 1979?",
+      "expected_ids": [4],
+      "should_ground": true
+    },
+    {
+      "query": "Tell me about Ananya's graduation ceremony",
+      "expected_ids": [5],
+      "should_ground": true
+    },
+    {
+      "query": "Sunset beach holiday road trip in Goa",
+      "expected_ids": [6],
+      "should_ground": true
+    },
+    {
+      "query": "Durga Puja lights and silk sarees in Kolkata",
+      "expected_ids": [7],
+      "should_ground": true
+    },
+    {
+      "query": "Rainy Sunday chai and pakoras on the balcony",
+      "expected_ids": [8],
+      "should_ground": true
+    },
+    {
+      "query": "Silver jubilee wedding anniversary toast",
+      "expected_ids": [9],
+      "should_ground": true
+    },
+    {
+      "query": "Did our family ever go scuba diving in Antarctica?",
+      "expected_ids": [],
+      "should_ground": false
+    },
+    {
+      "query": "Show me the rocket launch mission on Mars",
+      "expected_ids": [],
+      "should_ground": false
+    },
+    {
+      "query": "Quantum mechanics lecture notes from Zurich",
+      "expected_ids": [],
+      "should_ground": false
+    }
+  ]
+}

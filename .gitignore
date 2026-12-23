@@ -1,0 +1,36 @@
+# Environment & secrets
+.env
+.env.local
+*.env
+!.env.example
+*serviceAccount*.json
+*credentials*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Node / Frontend / Mobile
+node_modules/
+frontend/dist/
+mobile/.expo/
+mobile/dist/
+*.log
+
+# Local uploads & SQLite dev DB
+uploads/
+*.db
+*.sqlite3
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
