@@ -37,7 +37,7 @@ jobs:
         env:
           AUTH_MODE: demo
           SEED_DEMO_DATA: "false"
-        run: pytest -v
+        run: pytest -v -c backend/pyproject.toml
 
       - name: Run evaluation script smoke test
         run: python eval/run_eval.py
