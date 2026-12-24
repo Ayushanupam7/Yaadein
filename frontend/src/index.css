@@ -26,3 +26,8 @@
   background-image: radial-gradient(rgba(133, 124, 111, 0.08) 1px, transparent 1px);
   background-size: 24px 24px;
 }
+
+/* Google Photos–inspired Honeycomb hex tile */
+.hex-tile {
+  clip-path: polygon(50% 0%, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%);
+}

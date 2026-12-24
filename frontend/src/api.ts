@@ -138,12 +138,34 @@ export async function uploadMemory(payload: {
   }
 }
 
-export async function searchMemories(query: string): Promise<ApiResult<SearchResponse>> {
+export interface SearchApiPayload {
+  query: string;
+  occasion?: string;
+  year?: number;
+  place?: string;
+  top_k?: number;
+}
+
+export async function searchMemories(payloadOrQuery: string | SearchApiPayload): Promise<ApiResult<SearchResponse>> {
+  const payload: SearchApiPayload =
+    typeof payloadOrQuery === 'string'
+      ? { query: payloadOrQuery, top_k: 5 }
+      : { top_k: 5, ...payloadOrQuery };
+  const query = payload.query;
+
+  const requestBody: Record<string, string | number> = {
+    query,
+    top_k: payload.top_k ?? 5,
+  };
+  if (payload.occasion) requestBody.occasion = payload.occasion;
+  if (payload.year) requestBody.year = payload.year;
+  if (payload.place?.trim()) requestBody.place = payload.place.trim();
+
   try {
     const data = await fetchJson<SearchResponse>('/api/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, top_k: 5 }),
+      body: JSON.stringify(requestBody),
     });
     return { data, offlineDemo: false };
   } catch {

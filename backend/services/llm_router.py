@@ -272,68 +272,111 @@ class LLMRouterService:
         audio_bytes: bytes | None,
         filename: str = "voice_note.webm",
     ) -> LLMCallResult:
-        """Transcribe uploaded voice note via Groq Whisper endpoint."""
+        """Transcribe uploaded voice note via Groq Whisper, falling back to Gemini if Groq is unset."""
         t0 = time.perf_counter()
         if not audio_bytes:
             return LLMCallResult(text="", model_used="none", latency_ms=0.0, tokens_used=0)
 
-        if not self.settings.groq_api_key:
-            latency = (time.perf_counter() - t0) * 1000
-            self._log_call(
-                provider="fallback",
-                model_used="fallback-transcribe",
-                task="transcribe",
-                latency_ms=latency,
-                status="demo_mode",
-            )
-            return LLMCallResult(
-                text="",
-                model_used="fallback-transcribe",
-                latency_ms=latency,
-                tokens_used=0,
-            )
+        ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else "webm"
+        mime_map = {
+            "webm": "audio/webm",
+            "wav": "audio/wav",
+            "mp3": "audio/mp3",
+            "m4a": "audio/mp4",
+            "ogg": "audio/ogg",
+        }
+        audio_mime = mime_map.get(ext, "audio/webm")
 
-        async def _call() -> dict:
-            url = f"{self.GROQ_BASE_URL}/audio/transcriptions"
-            headers = {"Authorization": f"Bearer {self.settings.groq_api_key}"}
-            files = {"file": (filename, audio_bytes, "application/octet-stream")}
-            data = {"model": self.settings.groq_whisper_model, "response_format": "json"}
-            if self._http_client is not None:
-                resp = await self._http_client.post(url, headers=headers, files=files, data=data)
-                resp.raise_for_status()
-                return resp.json()
-            async with httpx.AsyncClient(timeout=45.0) as client:
-                resp = await client.post(url, headers=headers, files=files, data=data)
-                resp.raise_for_status()
-                return resp.json()
+        if self.settings.groq_api_key:
+            async def _call_groq() -> dict:
+                url = f"{self.GROQ_BASE_URL}/audio/transcriptions"
+                headers = {"Authorization": f"Bearer {self.settings.groq_api_key}"}
+                files = {"file": (filename, audio_bytes, audio_mime)}
+                data = {"model": self.settings.groq_whisper_model, "response_format": "json"}
+                if self._http_client is not None:
+                    resp = await self._http_client.post(url, headers=headers, files=files, data=data)
+                    resp.raise_for_status()
+                    return resp.json()
+                async with httpx.AsyncClient(timeout=45.0) as client:
+                    resp = await client.post(url, headers=headers, files=files, data=data)
+                    resp.raise_for_status()
+                    return resp.json()
 
-        try:
-            payload = await retry_with_backoff(_call, sleep_fn=self._sleep_fn)
-            text = str(payload.get("text") or "").strip()
-            latency = (time.perf_counter() - t0) * 1000
-            self._log_call(
-                provider="groq",
-                model_used=self.settings.groq_whisper_model,
-                task="transcribe",
-                latency_ms=latency,
-            )
-            return LLMCallResult(
-                text=text,
-                model_used=self.settings.groq_whisper_model,
-                latency_ms=latency,
-                tokens_used=max(1, len(text.split())),
-            )
-        except Exception as exc:
-            latency = (time.perf_counter() - t0) * 1000
-            self._log_call(
-                provider="groq",
-                model_used="fallback-transcribe",
-                task="transcribe",
-                latency_ms=latency,
-                status=f"error:{type(exc).__name__}",
-            )
-            logger.warning("Groq transcription failed (%s); returning empty transcript.", exc)
-            return LLMCallResult(text="", model_used="fallback-transcribe", latency_ms=latency)
+            try:
+                payload = await retry_with_backoff(_call_groq, sleep_fn=self._sleep_fn)
+                text = str(payload.get("text") or "").strip()
+                latency = (time.perf_counter() - t0) * 1000
+                self._log_call(
+                    provider="groq",
+                    model_used=self.settings.groq_whisper_model,
+                    task="transcribe",
+                    latency_ms=latency,
+                )
+                return LLMCallResult(
+                    text=text,
+                    model_used=self.settings.groq_whisper_model,
+                    latency_ms=latency,
+                    tokens_used=max(1, len(text.split())),
+                )
+            except Exception as exc:
+                logger.warning("Groq transcription failed (%s); trying fallback.", exc)
+
+        if self.settings.gemini_api_key:
+            async def _call_gemini() -> tuple[str, int]:
+                from google import genai  # type: ignore[import-not-found]
+                from google.genai import types  # type: ignore[import-not-found]
+
+                client = genai.Client(api_key=self.settings.gemini_api_key)
+                response = await asyncio.to_thread(
+                    client.models.generate_content,
+                    model=self.settings.gemini_story_model,
+                    contents=[
+                        types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime),
+                        (
+                            "Transcribe this short family voice note verbatim in the language "
+                            "spoken (English, Hindi, or Hinglish). Return ONLY the spoken text, "
+                            "or an empty string if there is no clear speech."
+                        ),
+                    ],
+                )
+                text = (response.text or "").strip()
+                usage = getattr(response, "usage_metadata", None)
+                tokens = int(getattr(usage, "total_token_count", 0) or 0)
+                return text, tokens
+
+            try:
+                text, tokens = await retry_with_backoff(_call_gemini, sleep_fn=self._sleep_fn)
+                latency = (time.perf_counter() - t0) * 1000
+                self._log_call(
+                    provider="gemini",
+                    model_used=self.settings.gemini_story_model,
+                    task="transcribe",
+                    latency_ms=latency,
+                    tokens_used=tokens,
+                )
+                return LLMCallResult(
+                    text=text,
+                    model_used=self.settings.gemini_story_model,
+                    latency_ms=latency,
+                    tokens_used=tokens,
+                )
+            except Exception as exc:
+                logger.warning("Gemini audio transcription failed (%s); returning empty.", exc)
+
+        latency = (time.perf_counter() - t0) * 1000
+        self._log_call(
+            provider="fallback",
+            model_used="fallback-transcribe",
+            task="transcribe",
+            latency_ms=latency,
+            status="demo_mode",
+        )
+        return LLMCallResult(
+            text="",
+            model_used="fallback-transcribe",
+            latency_ms=latency,
+            tokens_used=0,
+        )
 
     async def extract_memory_metadata(self, raw_text: str) -> tuple[MemoryExtraction, LLMCallResult]:
         """Extract strict Pydantic JSON metadata from transcript/caption using Groq."""
@@ -343,6 +386,53 @@ class LLMRouterService:
             return extraction, LLMCallResult(text="{}", model_used="fallback-extract", latency_ms=0.0)
 
         if not self.settings.groq_api_key:
+            if self.settings.gemini_api_key:
+                async def _call_gemini_extract() -> tuple[str, int]:
+                    from google import genai  # type: ignore[import-not-found]
+
+                    client = genai.Client(api_key=self.settings.gemini_api_key)
+                    response = await asyncio.to_thread(
+                        client.models.generate_content,
+                        model=self.settings.gemini_story_model,
+                        contents=(
+                            "Extract structured metadata from this short family memory note. "
+                            "Return ONLY a JSON object with keys: "
+                            "people_tags (array of strings), place (string or null), "
+                            "approx_year (integer 1880-2035 or null), "
+                            "occasion (Festival|Travel|Childhood|Portrait|Milestone|Everyday), "
+                            "clean_transcript (cleaned readable string).\n\n"
+                            f"Note: {raw_text}"
+                        ),
+                    )
+                    text = (response.text or "").strip()
+                    usage = getattr(response, "usage_metadata", None)
+                    tokens = int(getattr(usage, "total_token_count", 0) or 0)
+                    return text, tokens
+
+                try:
+                    content, tokens = await retry_with_backoff(
+                        _call_gemini_extract, sleep_fn=self._sleep_fn
+                    )
+                    extraction = MemoryExtraction.model_validate(_extract_json_block(content))
+                    if not extraction.clean_transcript:
+                        extraction.clean_transcript = raw_text.strip()
+                    latency = (time.perf_counter() - t0) * 1000
+                    self._log_call(
+                        provider="gemini",
+                        model_used=self.settings.gemini_story_model,
+                        task="extract_metadata",
+                        latency_ms=latency,
+                        tokens_used=tokens,
+                    )
+                    return extraction, LLMCallResult(
+                        text=extraction.model_dump_json(),
+                        model_used=self.settings.gemini_story_model,
+                        latency_ms=latency,
+                        tokens_used=tokens,
+                    )
+                except Exception as exc:
+                    logger.warning("Gemini metadata extraction failed (%s); using heuristic.", exc)
+
             extraction = _heuristic_extract_memory(raw_text)
             latency = (time.perf_counter() - t0) * 1000
             self._log_call(
@@ -528,9 +618,8 @@ class LLMRouterService:
         if not self.settings.gemini_api_key:
             latency = (time.perf_counter() - t0) * 1000
             desc = (
-                f"Restored family photograph preserved from the archive. {context_hint}".strip()
-                if context_hint
-                else "Restored vintage family photograph with enhanced clarity, balanced tones, and preserved warmth."
+                "Restored vintage family photograph with enhanced clarity, "
+                "balanced tones, and preserved warmth."
             )
             self._log_call(
                 provider="fallback",

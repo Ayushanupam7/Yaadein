@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  Code2,
+  Copy,
+  ExternalLink,
   Loader2,
   Search,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
-import { resolveMediaUrl, searchMemories } from '../api';
-import type { Memory, SearchResponse } from '../types';
+import { resolveMediaUrl, searchMemories, type SearchApiPayload } from '../api';
+import { OCCASIONS, type Memory, type SearchResponse } from '../types';
 
 interface AskMemoriesViewProps {
   onOpenMemory: (memory: Memory) => void;
@@ -24,9 +29,17 @@ const STARTER_CHIPS = [
 
 export function AskMemoriesView({ onOpenMemory }: AskMemoriesViewProps) {
   const [query, setQuery] = useState('');
+  const [occasion, setOccasion] = useState('');
+  const [year, setYear] = useState('');
+  const [place, setPlace] = useState('');
+  const [topK, setTopK] = useState(5);
+  const [showFilters, setShowFilters] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SearchResponse | null>(null);
+  const [lastPayload, setLastPayload] = useState<Record<string, string | number> | null>(null);
   const [showDebug, setShowDebug] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const runSearch = async (textQuery: string) => {
@@ -35,8 +48,20 @@ export function AskMemoriesView({ onOpenMemory }: AskMemoriesViewProps) {
     setQuery(cleaned);
     setLoading(true);
     setError(null);
+    setCopied(false);
+
+    const parsedYear = year.trim() ? Number(year.trim()) : undefined;
+    const payload: SearchApiPayload = {
+      query: cleaned,
+      top_k: topK,
+      ...(occasion ? { occasion } : {}),
+      ...(parsedYear && !Number.isNaN(parsedYear) ? { year: parsedYear } : {}),
+      ...(place.trim() ? { place: place.trim() } : {}),
+    };
+    setLastPayload(payload as unknown as Record<string, string | number>);
+
     try {
-      const res = await searchMemories(cleaned);
+      const res = await searchMemories(payload);
       setResult(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Search failed.');
@@ -45,32 +70,99 @@ export function AskMemoriesView({ onOpenMemory }: AskMemoriesViewProps) {
     }
   };
 
-  // Render inline [Memory #ID] references as clickable citation pills
-  const renderCitedAnswer = (answer: string, matchMap: Map<number, Memory>) => {
-    const parts = answer.split(/(\[Memory\s+#\d+\])/g);
-    return parts.map((part, idx) => {
-      const m = part.match(/^\[Memory\s+#(\d+)\]$/);
-      if (!m) {
+  const handleCopyJson = async () => {
+    if (!result) return;
+    await navigator.clipboard.writeText(JSON.stringify(result, null, 2));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  // Safely render inline bold (**text**), italic (*text*), and clickable [Memory #ID] pills
+  const renderInline = (text: string, matchMap: Map<number, Memory>, keyPrefix: string) => {
+    const tokenRe = /(\[Memory\s+#\d+\]|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+    return text.split(tokenRe).map((part, idx) => {
+      const key = `${keyPrefix}-${idx}`;
+      const memMatch = part.match(/^\[Memory\s+#(\d+)\]$/);
+      if (memMatch) {
+        const id = Number(memMatch[1]);
+        const mem = matchMap.get(id);
         return (
-          <span key={idx} className="whitespace-pre-line">
-            {part}
-          </span>
+          <button
+            key={key}
+            type="button"
+            disabled={!mem}
+            onClick={() => mem && onOpenMemory(mem)}
+            className="mx-0.5 inline-flex items-center rounded-full border border-terracotta-500/30 bg-terracotta-100 px-2.5 py-0.5 align-middle font-sans text-[11px] font-semibold text-terracotta-700 transition hover:bg-terracotta-600 hover:text-cream-50 disabled:opacity-60"
+          >
+            Memory #{id}
+          </button>
         );
       }
-      const id = Number(m[1]);
-      const mem = matchMap.get(id);
-      return (
-        <button
-          key={idx}
-          type="button"
-          disabled={!mem}
-          onClick={() => mem && onOpenMemory(mem)}
-          className="mx-0.5 inline-flex items-center rounded-full border border-terracotta-500/30 bg-terracotta-100 px-2.5 py-0.5 font-sans text-xs font-semibold text-terracotta-700 transition hover:bg-terracotta-600 hover:text-cream-50 disabled:opacity-60"
-        >
-          Memory #{id}
-        </button>
-      );
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return (
+          <strong key={key} className="font-semibold text-slateink-900">
+            {renderInline(part.slice(2, -2), matchMap, key)}
+          </strong>
+        );
+      }
+      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+        return (
+          <em key={key} className="italic text-slateink-700">
+            {renderInline(part.slice(1, -1), matchMap, key)}
+          </em>
+        );
+      }
+      return <span key={key}>{part}</span>;
     });
+  };
+
+  // Format paragraphs, numbered items, and bullet lists cleanly without raw Markdown asterisks
+  const renderCitedAnswer = (answer: string, matchMap: Map<number, Memory>) => {
+    const lines = answer
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+
+    return (
+      <div className="space-y-3">
+        {lines.map((line, idx) => {
+          const ordered = line.match(/^(\d+)\.\s+(.*)$/);
+          if (ordered) {
+            return (
+              <div
+                key={`li-${idx}`}
+                className="flex items-start gap-3 rounded-2xl border border-stonewarm-200/70 bg-cream-100/60 px-4 py-3"
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slateink-800 font-sans text-xs font-semibold text-cream-50">
+                  {ordered[1]}
+                </span>
+                <p className="min-w-0 flex-1 leading-relaxed">
+                  {renderInline(ordered[2], matchMap, `ord-${idx}`)}
+                </p>
+              </div>
+            );
+          }
+
+          const bullet = line.match(/^[•*-]\s+(.*)$/);
+          if (bullet) {
+            return (
+              <div key={`bl-${idx}`} className="flex items-start gap-2.5 pl-1">
+                <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-terracotta-500" />
+                <p className="min-w-0 flex-1 leading-relaxed">
+                  {renderInline(bullet[1], matchMap, `bul-${idx}`)}
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <p key={`p-${idx}`} className="leading-relaxed">
+              {renderInline(line, matchMap, `p-${idx}`)}
+            </p>
+          );
+        })}
+      </div>
+    );
   };
 
   const matchMap = new Map<number, Memory>(
@@ -110,6 +202,19 @@ export function AskMemoriesView({ onOpenMemory }: AskMemoriesViewProps) {
           className="w-full bg-transparent py-2.5 text-sm text-slateink-900 placeholder:text-stonewarm-500 focus:outline-none"
         />
         <button
+          type="button"
+          onClick={() => setShowFilters((v) => !v)}
+          title="API query filters (occasion, year, place, top_k)"
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-2xl border px-3 py-2.5 text-xs font-medium transition ${
+            showFilters || occasion || year || place
+              ? 'border-terracotta-500/40 bg-terracotta-100 text-terracotta-700'
+              : 'border-stonewarm-200 bg-cream-100 text-stonewarm-600 hover:text-slateink-900'
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Filters</span>
+        </button>
+        <button
           type="submit"
           disabled={loading || !query.trim()}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-slateink-800 px-5 py-2.5 text-sm font-medium text-cream-50 transition hover:bg-terracotta-600 disabled:opacity-50"
@@ -118,6 +223,68 @@ export function AskMemoriesView({ onOpenMemory }: AskMemoriesViewProps) {
           Ask
         </button>
       </form>
+
+      {/* Optional POST /api/search Parameters */}
+      {showFilters && (
+        <div className="grid gap-3 rounded-2xl border border-stonewarm-200 bg-cream-50 p-4 sm:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stonewarm-500">
+              occasion
+            </label>
+            <select
+              value={occasion}
+              onChange={(e) => setOccasion(e.target.value)}
+              className="w-full rounded-xl border border-stonewarm-200 bg-cream-100 px-3 py-2 text-xs text-slateink-800 focus:border-terracotta-500 focus:outline-none"
+            >
+              <option value="">Auto (LLM)</option>
+              {OCCASIONS.map((occ) => (
+                <option key={occ} value={occ}>
+                  {occ}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stonewarm-500">
+              year
+            </label>
+            <input
+              type="number"
+              min={1880}
+              max={2035}
+              value={year}
+              onChange={(e) => setYear(e.target.value)}
+              placeholder="e.g. 1998"
+              className="w-full rounded-xl border border-stonewarm-200 bg-cream-100 px-3 py-2 text-xs text-slateink-800 focus:border-terracotta-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stonewarm-500">
+              place
+            </label>
+            <input
+              type="text"
+              value={place}
+              onChange={(e) => setPlace(e.target.value)}
+              placeholder="e.g. Jaipur"
+              className="w-full rounded-xl border border-stonewarm-200 bg-cream-100 px-3 py-2 text-xs text-slateink-800 focus:border-terracotta-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stonewarm-500">
+              top_k
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={topK}
+              onChange={(e) => setTopK(Math.max(1, Math.min(20, Number(e.target.value) || 5)))}
+              className="w-full rounded-xl border border-stonewarm-200 bg-cream-100 px-3 py-2 text-xs text-slateink-800 focus:border-terracotta-500 focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Starter Chips */}
       <div className="flex flex-wrap justify-center gap-2">
@@ -167,9 +334,10 @@ export function AskMemoriesView({ onOpenMemory }: AskMemoriesViewProps) {
               <button
                 type="button"
                 onClick={() => setShowDebug((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full border border-stonewarm-200 bg-cream-100 px-3 py-1 text-[11px] font-medium text-stonewarm-600 transition hover:text-slateink-900"
+                className="inline-flex items-center gap-1.5 rounded-full border border-stonewarm-200 bg-cream-100 px-3 py-1 text-[11px] font-medium text-stonewarm-600 transition hover:text-slateink-900"
               >
-                {result.model_used} · {result.top_similarity.toFixed(2)} sim ·{' '}
+                <Code2 className="h-3 w-3 text-terracotta-600" />
+                POST /api/search · {result.model_used} · {result.top_similarity.toFixed(2)} sim ·{' '}
                 {Math.round(result.latency_ms)} ms
                 {showDebug ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
               </button>
@@ -179,29 +347,85 @@ export function AskMemoriesView({ onOpenMemory }: AskMemoriesViewProps) {
               {renderCitedAnswer(result.answer, matchMap)}
             </div>
 
-            {/* Expandable Debug Telemetry */}
+            {/* Expandable API Request / Response Inspector */}
             {showDebug && (
-              <div className="mt-5 grid gap-2 rounded-2xl border border-stonewarm-200 bg-cream-100 p-4 font-mono text-[11px] text-stonewarm-700 sm:grid-cols-2">
-                <div>
-                  <span className="text-stonewarm-500">model_used:</span> {result.model_used}
+              <div className="mt-5 space-y-3 rounded-2xl border border-stonewarm-200 bg-cream-100 p-4 font-mono text-[11px] text-stonewarm-700">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stonewarm-200 pb-2.5">
+                  <span className="font-semibold text-slateink-900">
+                    POST /api/search — API Inspector
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyJson()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-stonewarm-200 bg-cream-50 px-2.5 py-1 text-[10px] font-medium text-slateink-800 hover:bg-cream-200"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-700" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy JSON
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href="http://127.0.0.1:8080/docs#/Search/search_memories_api_search_post"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-stonewarm-200 bg-cream-50 px-2.5 py-1 text-[10px] font-medium text-terracotta-700 hover:bg-terracotta-100"
+                    >
+                      Swagger
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-stonewarm-500">intent_model:</span> {result.intent_model}
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <span className="text-stonewarm-500">model_used:</span> {result.model_used}
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">intent_model:</span> {result.intent_model}
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">top_similarity:</span>{' '}
+                    {result.top_similarity.toFixed(4)} (gate ≥ {result.threshold})
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">latency_ms:</span>{' '}
+                    {result.latency_ms.toFixed(2)} ms
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">tokens_used:</span> {result.tokens_used}
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">filters_applied:</span>{' '}
+                    {JSON.stringify(result.filters_applied)}
+                  </div>
                 </div>
+
+                {lastPayload && (
+                  <div>
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-stonewarm-500">
+                      Request Body
+                    </p>
+                    <pre className="max-h-32 overflow-auto rounded-xl bg-slateink-900 p-3 text-[11px] text-cream-50">
+                      {JSON.stringify(lastPayload, null, 2)}
+                    </pre>
+                  </div>
+                )}
+
                 <div>
-                  <span className="text-stonewarm-500">top_similarity:</span>{' '}
-                  {result.top_similarity.toFixed(4)} (gate ≥ {result.threshold})
-                </div>
-                <div>
-                  <span className="text-stonewarm-500">latency_ms:</span>{' '}
-                  {result.latency_ms.toFixed(2)} ms
-                </div>
-                <div>
-                  <span className="text-stonewarm-500">tokens_used:</span> {result.tokens_used}
-                </div>
-                <div>
-                  <span className="text-stonewarm-500">filters_applied:</span>{' '}
-                  {JSON.stringify(result.filters_applied)}
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-stonewarm-500">
+                    Raw JSON Response
+                  </p>
+                  <pre className="max-h-72 overflow-auto rounded-xl bg-slateink-900 p-3 text-[11px] text-emerald-200">
+                    {JSON.stringify(result, null, 2)}
+                  </pre>
                 </div>
               </div>
             )}

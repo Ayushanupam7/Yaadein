@@ -48,12 +48,12 @@ class Settings(BaseSettings):
     # Dual-LLM APIs
     groq_api_key: str | None = None
     groq_whisper_model: str = "whisper-large-v3-turbo"
-    groq_chat_model: str = "llama-3.3-70b-versatile"
+    groq_chat_model: str = "openai/gpt-oss-20b"
 
     gemini_api_key: str | None = None
-    gemini_vision_model: str = "gemini-2.5-flash"
-    gemini_story_model: str = "gemini-2.5-flash"
-    gemini_embedding_model: str = "text-embedding-004"
+    gemini_vision_model: str = "gemini-3.5-flash-lite"
+    gemini_story_model: str = "gemini-3.5-flash-lite"
+    gemini_embedding_model: str = "gemini-embedding-001"
 
     # RAG & ML
     embedding_dim: int = 768

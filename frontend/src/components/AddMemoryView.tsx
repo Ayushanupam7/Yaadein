@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Calendar,
   CheckCircle2,
+  Cpu,
   ImagePlus,
   Loader2,
+  MapPin,
   Mic,
   Square,
+  Sparkles,
   Trash2,
   UploadCloud,
-  Sparkles,
+  Users,
 } from 'lucide-react';
-import { uploadMemory } from '../api';
+import { resolveMediaUrl, uploadMemory } from '../api';
 import type { Memory, ProcessingPipelineMeta } from '../types';
+import { BeforeAfterSlider } from './BeforeAfterSlider';
 
 interface AddMemoryViewProps {
   onMemoryCreated: (memory: Memory, offlineDemo: boolean) => void;
@@ -165,8 +170,51 @@ export function AddMemoryView({ onMemoryCreated, onViewMemory }: AddMemoryViewPr
     setError(null);
   };
 
+  const formatMetric = (key: string) => {
+    const val = result?.pipeline.restoration_metrics[key];
+    return typeof val === 'number' ? val.toFixed(1) : val !== undefined ? String(val) : '—';
+  };
+
+  const getStepDetail = (stepKey: string): string | null => {
+    if (!result) return null;
+    const { memory, pipeline } = result;
+    switch (stepKey) {
+      case 'restore': {
+        const cropped = pipeline.restoration_metrics.cropped ? 'Cropped border' : 'No crop needed';
+        const skew = formatMetric('skew_angle_deg');
+        const cBefore = formatMetric('contrast_before');
+        const cAfter = formatMetric('contrast_after');
+        return `${cropped} · Skew ${skew}° · Contrast ${cBefore} → ${cAfter}`;
+      }
+      case 'transcribe':
+        return memory.transcript
+          ? `${pipeline.transcription_model} · ${memory.transcript.split(/\s+/).length} words`
+          : `${pipeline.transcription_model} (no voice note / speech)`;
+      case 'extract': {
+        const parts = [
+          memory.approx_year ? String(memory.approx_year) : 'Undated',
+          memory.place || 'No place',
+          memory.people_tags.length ? memory.people_tags.join(', ') : 'No people tagged',
+        ];
+        return `${pipeline.extraction_model} · ${parts.join(' · ')}`;
+      }
+      case 'classify':
+        return `${pipeline.classifier_backend} · ${memory.occasion} (${Math.round(
+          pipeline.classifier_confidence * 100
+        )}%)`;
+      case 'describe':
+        return `${pipeline.vision_model}`;
+      case 'embed':
+        return `${pipeline.embedding_model} (768-dim vector)`;
+      case 'store':
+        return `Saved as Memory #${memory.id} in ${Math.round(pipeline.latency_ms)} ms`;
+      default:
+        return null;
+    }
+  };
+
   return (
-    <section className="mx-auto max-w-4xl space-y-8">
+    <section className="mx-auto max-w-5xl space-y-8">
       <div>
         <p className="mb-1 text-xs font-medium uppercase tracking-[0.18em] text-terracotta-600">
           Add to the Archive
@@ -392,7 +440,7 @@ export function AddMemoryView({ onMemoryCreated, onViewMemory }: AddMemoryViewPr
                         idx + 1
                       )}
                     </span>
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p
                         className={`text-xs font-semibold ${
                           done || active ? 'text-slateink-900' : 'text-stonewarm-600'
@@ -401,33 +449,148 @@ export function AddMemoryView({ onMemoryCreated, onViewMemory }: AddMemoryViewPr
                         {step.label}
                       </p>
                       <p className="text-[11px] text-stonewarm-500">{step.desc}</p>
+                      {done && getStepDetail(step.key) && (
+                        <p className="mt-0.5 break-words font-mono text-[10px] text-emerald-800">
+                          {getStepDetail(step.key)}
+                        </p>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ol>
           </div>
-
-          {result && (
-            <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5">
-              <p className="font-display text-base font-semibold text-emerald-950">
-                Memory #{result.memory.id} preserved!
-              </p>
-              <p className="mt-1 text-xs text-emerald-800">
-                Classified as <strong>{result.memory.occasion}</strong> · completed in{' '}
-                <strong>{Math.round(result.pipeline.latency_ms)} ms</strong>.
-              </p>
-              <button
-                type="button"
-                onClick={() => onViewMemory(result.memory)}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-900"
-              >
-                Open Before / After Slider
-              </button>
-            </div>
-          )}
         </div>
       </div>
+
+      {/* Full Workflow Output Card after Import */}
+      {result && (
+        <div className="space-y-5 rounded-3xl border border-emerald-200 bg-cream-50 p-5 shadow-soft sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-semibold text-emerald-800">
+                  Workflow Complete · {Math.round(result.pipeline.latency_ms)} ms
+                </span>
+                <span className="rounded-full bg-terracotta-100 px-3 py-0.5 text-xs font-medium text-terracotta-700">
+                  {result.memory.occasion}
+                </span>
+                <span className="text-xs font-medium text-stonewarm-500">
+                  Memory #{result.memory.id}
+                </span>
+              </div>
+              <h2 className="font-display text-2xl font-semibold text-slateink-900">
+                {result.memory.place || 'Family Memory'}
+                {result.memory.approx_year ? `, ${result.memory.approx_year}` : ' (Undated)'}
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onViewMemory(result.memory)}
+              className="rounded-xl bg-slateink-800 px-4 py-2 text-xs font-medium text-cream-50 transition hover:bg-terracotta-600"
+            >
+              View on Timeline
+            </button>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Inline Before / After OpenCV Restoration Preview */}
+            <BeforeAfterSlider
+              beforeUrl={resolveMediaUrl(result.memory.image_url)}
+              afterUrl={resolveMediaUrl(result.memory.restored_image_url)}
+              alt={`Memory #${result.memory.id}`}
+            />
+
+            {/* Extracted Details & Model Telemetry */}
+            <div className="space-y-4">
+              {/* Tags */}
+              <div className="flex flex-wrap gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-stonewarm-200 bg-cream-100 px-3 py-1 text-xs text-stonewarm-700">
+                  <Calendar className="h-3.5 w-3.5 text-terracotta-600" />
+                  {result.memory.approx_year ?? 'Undated'}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-stonewarm-200 bg-cream-100 px-3 py-1 text-xs text-stonewarm-700">
+                  <MapPin className="h-3.5 w-3.5 text-terracotta-600" />
+                  {result.memory.place || 'No place detected'}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-stonewarm-200 bg-cream-100 px-3 py-1 text-xs text-stonewarm-700">
+                  <Users className="h-3.5 w-3.5 text-terracotta-600" />
+                  {result.memory.people_tags.length > 0
+                    ? result.memory.people_tags.join(', ')
+                    : 'No people tagged'}
+                </span>
+              </div>
+
+              {/* Transcript */}
+              <div className="rounded-2xl border border-stonewarm-200 bg-cream-100/70 p-4">
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-stonewarm-500">
+                  Voice Transcript / Caption
+                </p>
+                <p className="font-display text-sm leading-relaxed text-slateink-800 italic">
+                  {result.memory.transcript
+                    ? `"${result.memory.transcript}"`
+                    : 'No spoken text or caption provided.'}
+                </p>
+              </div>
+
+              {/* Gemini Visual Description */}
+              <div className="rounded-2xl border border-stonewarm-200 bg-cream-100/70 p-4">
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-stonewarm-500">
+                  AI Visual Description ({result.pipeline.vision_model})
+                </p>
+                <p className="text-sm leading-relaxed text-stonewarm-700">
+                  {result.memory.ai_description}
+                </p>
+              </div>
+
+              {/* Models & Restoration Stats Grid */}
+              <div className="rounded-2xl border border-stonewarm-200 bg-cream-100 p-4">
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stonewarm-500">
+                  <Cpu className="h-3.5 w-3.5 text-terracotta-600" />
+                  Pipeline Telemetry &amp; Restoration Metrics
+                </div>
+                <div className="grid gap-1.5 font-mono text-[11px] text-stonewarm-700 sm:grid-cols-2">
+                  <div>
+                    <span className="text-stonewarm-500">transcribe:</span>{' '}
+                    {result.pipeline.transcription_model}
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">extract:</span>{' '}
+                    {result.pipeline.extraction_model}
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">classifier:</span>{' '}
+                    {result.pipeline.classifier_backend} (
+                    {Math.round(result.pipeline.classifier_confidence * 100)}%)
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">embedding:</span>{' '}
+                    {result.pipeline.embedding_model}
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">size:</span>{' '}
+                    {formatMetric('width')}×{formatMetric('height')} px
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">cropped/skew:</span>{' '}
+                    {result.pipeline.restoration_metrics.cropped ? 'yes' : 'no'} /{' '}
+                    {formatMetric('skew_angle_deg')}°
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">brightness:</span>{' '}
+                    {formatMetric('brightness_before')} → {formatMetric('brightness_after')}
+                  </div>
+                  <div>
+                    <span className="text-stonewarm-500">contrast:</span>{' '}
+                    {formatMetric('contrast_before')} → {formatMetric('contrast_after')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

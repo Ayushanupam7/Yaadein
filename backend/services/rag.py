@@ -220,19 +220,23 @@ def compute_local_embedding(raw_text: str, dim: int = EMBEDDING_DIM) -> list[flo
         overlap = sum(1 for t in terms if t in token_set)
         if overlap > 0:
             slot = _hash_index(cluster_name, 64)
-            vec[slot] += 3.0 * float(np.sqrt(overlap))
+            vec[slot] += 4.5 * float(np.sqrt(overlap))
 
-    # Map individual tokens & character trigrams into remaining 704 dimensions
+    # Map individual tokens & character trigrams into remaining 704 dimensions (sublinear TF)
     body_dim = dim - 64
+    token_counts: dict[str, int] = {}
     for tok in tokens:
+        token_counts[tok] = token_counts.get(tok, 0) + 1
+    for tok, count in token_counts.items():
+        weight = 1.0 + float(np.log1p(count - 1))
         slot = 64 + _hash_index(tok, body_dim)
         sign = 1.0 if (_hash_index(f"s:{tok}", 2) == 0) else -1.0
-        vec[slot] += sign * 1.2
+        vec[slot] += sign * weight
         if len(tok) >= 4:
             for i in range(len(tok) - 2):
                 tri = tok[i : i + 3]
                 tslot = 64 + _hash_index(f"tri:{tri}", body_dim)
-                vec[tslot] += 0.35
+                vec[tslot] += 0.28 * weight
 
     norm = float(np.linalg.norm(vec))
     if norm > 1e-8:

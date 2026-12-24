@@ -156,8 +156,8 @@ Measured via `python eval/run_eval.py` against [`eval/golden_memories.json`](eva
 | Retrieval Recall@3 (Hybrid 0.75/0.25) | 1.0000 | ratio (0-1) | 9/9 answerable queries |
 | Grounding / Gate Overall Accuracy | 1.0000 | ratio (0-1) | threshold=0.45 across 12 queries |
 | Anti-Hallucination Fallback Accuracy | 1.0000 | ratio (0-1) | 3/3 unanswerable queries refused |
-| Retrieval Mean Latency | 5.8450 | ms | Local deterministic vector + keyword scoring |
-| Retrieval P95 Latency | 7.4630 | ms | NumPy 95th percentile across eval queries |
+| Retrieval Mean Latency | 2.4860 | ms | Local deterministic vector + keyword scoring |
+| Retrieval P95 Latency | 3.6800 | ms | NumPy 95th percentile across eval queries |
 
 > *Note:* Evaluation above uses the deterministic local fallback embedder and baseline classifier to stay reproducible offline in CI. Swap in `GEMINI_API_KEY` and expand `eval/golden_memories.json` with your own family test queries to benchmark live API embeddings and end-to-end latency.
 

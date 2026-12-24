@@ -211,25 +211,27 @@ async def upload_memory(
 
     combined_text = " ".join(p.strip() for p in [transcript_raw, caption] if p and p.strip())
 
-    # 3. Groq strict Pydantic JSON extraction
+    # 3. Groq strict Pydantic JSON extraction (Gemini fallback when Groq key is unset)
     extraction, extract_meta = await llm_router.extract_memory_metadata(combined_text)
     steps.append("extract")
 
-    # 4. ML occasion classifier (PyTorch/HF optional with scikit-learn baseline fallback)
-    clf_res = classifier.predict(extraction.clean_transcript or combined_text, restored_bytes)
-    # Prefer high-confidence classifier prediction if LLM defaulted to Everyday
-    occasion = extraction.occasion
-    if occasion == "Everyday" and clf_res.occasion != "Everyday" and clf_res.confidence >= 0.30:
-        occasion = clf_res.occasion  # type: ignore[assignment]
-    steps.append("classify")
-
-    # 5. Gemini multimodal visual description of the restored photo
+    # 4. Gemini multimodal visual description of the restored photo
     vision_res = await llm_router.describe_photo(
         restored_bytes,
         mime_type=restored_ctype,
         context_hint=extraction.clean_transcript,
     )
     steps.append("describe")
+
+    # 5. ML occasion classifier (fuse visual description when transcript/caption is sparse)
+    classify_text = extraction.clean_transcript or combined_text
+    if len(classify_text.split()) < 4:
+        classify_text = f"{classify_text} {vision_res.text}".strip()
+    clf_res = classifier.predict(classify_text, restored_bytes)
+    occasion = extraction.occasion
+    if occasion == "Everyday" and clf_res.occasion != "Everyday" and clf_res.confidence >= 0.30:
+        occasion = clf_res.occasion  # type: ignore[assignment]
+    steps.append("classify")
 
     # 6. Store memory record & generate/index 768-dim embedding
     user = await _ensure_user_row(session, current_user)

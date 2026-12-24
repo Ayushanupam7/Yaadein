@@ -5,5 +5,5 @@ Retrieval Recall@3 (Vector 768-dim),1.0,ratio (0-1),9/9 answerable queries
 Retrieval Recall@3 (Hybrid 0.75/0.25),1.0,ratio (0-1),9/9 answerable queries
 Grounding / Gate Overall Accuracy,1.0,ratio (0-1),threshold=0.45 across 12 queries
 Anti-Hallucination Fallback Accuracy,1.0,ratio (0-1),3/3 unanswerable queries refused
-Retrieval Mean Latency,5.845,ms,Local deterministic vector + keyword scoring
-Retrieval P95 Latency,7.463,ms,NumPy 95th percentile across eval queries
+Retrieval Mean Latency,2.486,ms,Local deterministic vector + keyword scoring
+Retrieval P95 Latency,3.68,ms,NumPy 95th percentile across eval queries
